@@ -19,6 +19,7 @@ use FriendsOfTYPO3\Headless\Utility\Headless;
 use FriendsOfTYPO3\Headless\Utility\HeadlessMode;
 use FriendsOfTYPO3\Headless\Utility\HeadlessModeInterface;
 use FriendsOfTYPO3\Headless\Utility\HeadlessUserInt;
+use PHPUnit\Framework\Attributes\TestWith;
 use Prophecy\Argument;
 use Prophecy\PhpUnit\ProphecyTrait;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -118,7 +119,10 @@ class AfterCacheableContentIsGeneratedListenerTest extends UnitTestCase
         self::assertSame($content, $event->getController()->content);
     }
 
-    public function testNotModifiedWhenUserIntContent(): void
+    #[TestWith([false, true, 0])]
+    #[TestWith([true, false, 0])]
+    #[TestWith([true, true, 1])]
+    public function testNotModifiedWhenUserIntContent(bool $cacheable, bool $hasTitle, int $titleCalls): void
     {
         $metaHandler = new MetaHandler(
             $this->prophesize(MetaTagManagerRegistry::class)->reveal(),
@@ -132,16 +136,20 @@ class AfterCacheableContentIsGeneratedListenerTest extends UnitTestCase
             new HeadlessMode()
         );
 
-        $content = json_encode(['someCustomPageWithoutMeta' => ['title' => HeadlessUserInt::NESTED . '_START<<<!--INT_SCRIPT.d53df2a300e62171a7b4882c4b88a153-->>>' . HeadlessUserInt::NESTED . '_END']]);
+        $data = ['content' => HeadlessUserInt::NESTED . '_START<<<!--INT_SCRIPT.d53df2a300e62171a7b4882c4b88a153-->>>' . HeadlessUserInt::NESTED . '_END'];
+        if ($hasTitle) {
+            $data['seo'] = ['title' => 'Original title'];
+        }
+        $content = json_encode($data);
 
         $request = $this->prophesize(ServerRequestInterface::class);
         $request->getAttribute(Argument::is('headless'))->willReturn(new Headless(HeadlessModeInterface::FULL));
 
         $controller = $this->prophesize(TypoScriptFrontendController::class);
         $controller->content = $content;
-        $controller->generatePageTitle($request)->willReturn('Modified title via PageTitleManager');
+        $controller->generatePageTitle($request)->willReturn('Modified title via PageTitleManager')->shouldBeCalledTimes($titleCalls);
 
-        $event = new AfterCacheableContentIsGeneratedEvent($request->reveal(), $controller->reveal(), 'abc', false);
+        $event = new AfterCacheableContentIsGeneratedEvent($request->reveal(), $controller->reveal(), 'abc', $cacheable);
 
         $listener($event);
 
