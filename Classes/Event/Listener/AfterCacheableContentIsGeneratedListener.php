@@ -39,14 +39,18 @@ class AfterCacheableContentIsGeneratedListener
                 return;
             }
 
-            if ($this->headlessUserInt->hasNonCacheableContent($event->getController()->content)) {
-                // we have dynamic content on page, we fire MetaHandler later on middleware
-                return;
-            }
-
             $content = json_decode($event->getController()->content, true, 512, JSON_THROW_ON_ERROR);
 
             if (($content['seo']['title'] ?? null) === null) {
+                return;
+            }
+
+            if ($this->headlessUserInt->hasNonCacheableContent($event->getController()->content)) {
+                // Cache the providers' titles before TYPO3 stores the page. UserIntMiddleware
+                // still renders the final metadata after the dynamic content is resolved.
+                if ($event->isCachingEnabled()) {
+                    $event->getController()->generatePageTitle($event->getRequest());
+                }
                 return;
             }
 
